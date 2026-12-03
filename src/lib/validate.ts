@@ -1,6 +1,7 @@
 import type { Asset, AssetDraft, LoopPayload } from "../types/asset";
 import { renderLoop } from "./render";
 import { slugify } from "./draft";
+import { isValidVariableName, placeholderRegex } from "./placeholders";
 
 export interface ValidationResult {
   errors: string[];
@@ -21,12 +22,56 @@ export function extractVariables(d: AssetDraft): string[] {
     p.examples ?? "",
   ].join("\n");
   const seen: string[] = [];
-  const re = /\{\{\s*([\w.-]+)\s*\}\}/g;
+  const re = placeholderRegex();
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     if (!seen.includes(m[1])) seen.push(m[1]);
   }
   return seen;
+}
+
+// 检查草稿的每一个触发词（不只是第一个）：不能为空、不能与其它 Loop 重复、自己的多个触发词之间也不能重复。
+function triggerProblems(d: AssetDraft, others: Asset[]): string[] {
+  const out: string[] = [];
+  const own = new Set<string>();
+  for (const t of d.triggers) {
+    const kw = t.keyword.trim();
+    if (!kw) {
+      out.push("已选择触发符但未填写触发词。");
+      continue;
+    }
+    const key = `${t.trigger}${kw.toLowerCase()}`;
+    if (own.has(key)) {
+      out.push(`触发词 "${t.trigger}${kw}" 在本 Loop 内重复。`);
+      continue;
+    }
+    own.add(key);
+    const dup = others.find((a) =>
+      a.triggers.some((x) => x.trigger === t.trigger && x.keyword.toLowerCase() === kw.toLowerCase()),
+    );
+    if (dup) out.push(`触发词 "${t.trigger}${kw}" 已被 "${dup.title}" 占用，请换一个。`);
+  }
+  return out;
+}
+
+// 变量声明本身的问题：名称为空/含非法字符（{{名称}} 永远匹配不上）、重名、枚举没有选项或默认值不在选项里。
+function variableProblems(d: AssetDraft): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const v of d.variables) {
+    const name = v.name.trim();
+    if (!name) { out.push("存在未命名的变量。"); continue; }
+    if (!isValidVariableName(name)) {
+      out.push(`变量名 "${name}" 含有不支持的字符（只能用字母、数字、下划线、点、连字符），占位符 {{${name}}} 将无法匹配。`);
+    }
+    if (seen.has(name)) out.push(`变量 "${name}" 重复声明。`);
+    seen.add(name);
+    if (v.type === "enum") {
+      if (v.options.length === 0) out.push(`枚举变量 "${name}" 没有可选项。`);
+      else if (v.default && !v.options.includes(v.default)) out.push(`枚举变量 "${name}" 的默认值 "${v.default}" 不在可选项中。`);
+    }
+  }
+  return out;
 }
 
 // Validates a Loop draft for the wizard/editor. `existing` is the current loop
@@ -43,7 +88,7 @@ export function validateLoopDraft(
   if (!p.goal.trim()) errors.push("目标（Goal）不能为空。");
   if (!p.instructions.trim()) errors.push("指令（Instructions）不能为空。");
 
-  if (p.maxIterations !== undefined && (!Number.isFinite(p.maxIterations) || p.maxIterations < 1)) {
+  if (p.maxIterations !== undefined && (!Number.isInteger(p.maxIterations) || p.maxIterations < 1)) {
     errors.push("最大迭代次数必须是大于等于 1 的整数。");
   }
 
@@ -54,25 +99,8 @@ export function validateLoopDraft(
     warnings.push(`已存在相同标识（slug）"${slug}" 的 Loop，保存后可能不易区分。`);
   }
 
-  const trigger = d.triggers[0];
-  if (trigger) {
-    if (!trigger.keyword.trim()) {
-      errors.push("已选择触发符但未填写触发词。");
-    } else {
-      const dup = others.find((a) =>
-        a.triggers.some(
-          (t) =>
-            t.trigger === trigger.trigger &&
-            t.keyword.toLowerCase() === trigger.keyword.trim().toLowerCase(),
-        ),
-      );
-      if (dup) {
-        errors.push(
-          `触发词 "${trigger.trigger}${trigger.keyword}" 已被 "${dup.title}" 占用，请换一个。`,
-        );
-      }
-    }
-  }
+  for (const msg of triggerProblems(d, others)) errors.push(msg);
+  for (const msg of variableProblems(d)) errors.push(msg);
 
   // Variables referenced in text but not declared can't be prompted for in the
   // command bar — warn so the author either declares them or removes them.
@@ -151,10 +179,10 @@ export function lintLoop(d: AssetDraft, existing: Asset[] = []): LintReport {
 
   if (
     p.maxIterations === undefined ||
-    !Number.isFinite(p.maxIterations) ||
+    !Number.isInteger(p.maxIterations) ||
     p.maxIterations < 1
   )
-    add("最大迭代", "warn", "未设置有效的最大迭代次数（≥1），试跑将默认 5 轮。");
+    add("最大迭代", "warn", "未设置有效的最大迭代次数（≥1 的整数），试跑将默认 5 轮。");
   else add("最大迭代", "pass", `已设置（${p.maxIterations} 轮）。`);
 
   // Variable consistency: placeholders used vs. variables declared.
@@ -174,6 +202,9 @@ export function lintLoop(d: AssetDraft, existing: Asset[] = []): LintReport {
     add("变量", "pass", "无变量（纯静态 Loop）。");
   else add("变量", "pass", "声明与占位符一致。");
 
+  const varProblems = variableProblems(d);
+  if (varProblems.length) add("变量声明", "fail", varProblems.join(" "));
+
   const noLabel = d.variables.filter((v) => !(v.label ?? "").trim());
   if (noLabel.length)
     add(
@@ -182,22 +213,11 @@ export function lintLoop(d: AssetDraft, existing: Asset[] = []): LintReport {
       `变量 ${noLabel.map((v) => v.name).join("、")} 缺少中文标签，填写界面可读性差。`,
     );
 
-  const trigger = d.triggers[0];
-  if (!trigger) add("触发词", "warn", "未设置斜杠触发词，命令栏中只能靠搜索找到。");
-  else if (!trigger.keyword.trim()) add("触发词", "fail", "已选择触发符但未填写触发词。");
+  if (d.triggers.length === 0) add("触发词", "warn", "未设置斜杠触发词，命令栏中只能靠搜索找到。");
   else {
-    const dup = existing
-      .filter((a) => a.id !== d.id)
-      .find((a) =>
-        a.triggers.some(
-          (t) =>
-            t.trigger === trigger.trigger &&
-            t.keyword.toLowerCase() === trigger.keyword.trim().toLowerCase(),
-        ),
-      );
-    if (dup)
-      add("触发词", "fail", `"${trigger.trigger}${trigger.keyword}" 已被「${dup.title}」占用。`);
-    else add("触发词", "pass", `已设置（${trigger.trigger}${trigger.keyword}）。`);
+    const problems = triggerProblems(d, existing.filter((a) => a.id !== d.id));
+    if (problems.length) add("触发词", "fail", problems.join(" "));
+    else add("触发词", "pass", `已设置（${d.triggers.map((t) => `${t.trigger}${t.keyword}`).join("、")}）。`);
   }
 
   if (d.tags.length === 0) add("标签", "warn", "未添加标签，不利于搜索与分类。");
