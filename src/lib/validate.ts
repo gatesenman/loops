@@ -30,6 +30,30 @@ export function extractVariables(d: AssetDraft): string[] {
   return seen;
 }
 
+// 检查草稿的每一个触发词（不只是第一个）：不能为空、不能与其它 Loop 重复、自己的多个触发词之间也不能重复。
+function triggerProblems(d: AssetDraft, others: Asset[]): string[] {
+  const out: string[] = [];
+  const own = new Set<string>();
+  for (const t of d.triggers) {
+    const kw = t.keyword.trim();
+    if (!kw) {
+      out.push("已选择触发符但未填写触发词。");
+      continue;
+    }
+    const key = `${t.trigger}${kw.toLowerCase()}`;
+    if (own.has(key)) {
+      out.push(`触发词 "${t.trigger}${kw}" 在本 Loop 内重复。`);
+      continue;
+    }
+    own.add(key);
+    const dup = others.find((a) =>
+      a.triggers.some((x) => x.trigger === t.trigger && x.keyword.toLowerCase() === kw.toLowerCase()),
+    );
+    if (dup) out.push(`触发词 "${t.trigger}${kw}" 已被 "${dup.title}" 占用，请换一个。`);
+  }
+  return out;
+}
+
 // Validates a Loop draft for the wizard/editor. `existing` is the current loop
 // library, used to detect duplicate slugs and duplicate "/" trigger keywords.
 export function validateLoopDraft(
@@ -55,25 +79,7 @@ export function validateLoopDraft(
     warnings.push(`已存在相同标识（slug）"${slug}" 的 Loop，保存后可能不易区分。`);
   }
 
-  const trigger = d.triggers[0];
-  if (trigger) {
-    if (!trigger.keyword.trim()) {
-      errors.push("已选择触发符但未填写触发词。");
-    } else {
-      const dup = others.find((a) =>
-        a.triggers.some(
-          (t) =>
-            t.trigger === trigger.trigger &&
-            t.keyword.toLowerCase() === trigger.keyword.trim().toLowerCase(),
-        ),
-      );
-      if (dup) {
-        errors.push(
-          `触发词 "${trigger.trigger}${trigger.keyword}" 已被 "${dup.title}" 占用，请换一个。`,
-        );
-      }
-    }
-  }
+  for (const msg of triggerProblems(d, others)) errors.push(msg);
 
   // Variables referenced in text but not declared can't be prompted for in the
   // command bar — warn so the author either declares them or removes them.
@@ -183,22 +189,11 @@ export function lintLoop(d: AssetDraft, existing: Asset[] = []): LintReport {
       `变量 ${noLabel.map((v) => v.name).join("、")} 缺少中文标签，填写界面可读性差。`,
     );
 
-  const trigger = d.triggers[0];
-  if (!trigger) add("触发词", "warn", "未设置斜杠触发词，命令栏中只能靠搜索找到。");
-  else if (!trigger.keyword.trim()) add("触发词", "fail", "已选择触发符但未填写触发词。");
+  if (d.triggers.length === 0) add("触发词", "warn", "未设置斜杠触发词，命令栏中只能靠搜索找到。");
   else {
-    const dup = existing
-      .filter((a) => a.id !== d.id)
-      .find((a) =>
-        a.triggers.some(
-          (t) =>
-            t.trigger === trigger.trigger &&
-            t.keyword.toLowerCase() === trigger.keyword.trim().toLowerCase(),
-        ),
-      );
-    if (dup)
-      add("触发词", "fail", `"${trigger.trigger}${trigger.keyword}" 已被「${dup.title}」占用。`);
-    else add("触发词", "pass", `已设置（${trigger.trigger}${trigger.keyword}）。`);
+    const problems = triggerProblems(d, existing.filter((a) => a.id !== d.id));
+    if (problems.length) add("触发词", "fail", problems.join(" "));
+    else add("触发词", "pass", `已设置（${d.triggers.map((t) => `${t.trigger}${t.keyword}`).join("、")}）。`);
   }
 
   if (d.tags.length === 0) add("标签", "warn", "未添加标签，不利于搜索与分类。");
