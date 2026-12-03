@@ -1,4 +1,5 @@
 import type { Asset, LoopPayload } from "../types/asset";
+import { placeholderRegex } from "./placeholders";
 
 // Substitutes {{var}} placeholders with provided values. Unknown placeholders
 // are left intact so a partially-filled template is still useful.
@@ -6,7 +7,7 @@ export function fillTemplate(
   template: string,
   values: Record<string, string>,
 ): string {
-  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (match, name: string) => {
+  return template.replace(placeholderRegex(), (match, name: string) => {
     const v = values[name];
     return v !== undefined && v !== "" ? v : match;
   });
@@ -17,7 +18,7 @@ export function fillTemplate(
 // Used by the detail view to warn before a "dry run" / injection.
 export function unfilledPlaceholders(text: string): string[] {
   const found = new Set<string>();
-  const re = /\{\{\s*([\w.-]+)\s*\}\}/g;
+  const re = placeholderRegex();
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     found.add(m[1]);

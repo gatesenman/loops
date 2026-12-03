@@ -1,6 +1,7 @@
 import type { Asset, AssetDraft, LoopPayload } from "../types/asset";
 import { renderLoop } from "./render";
 import { slugify } from "./draft";
+import { placeholderRegex } from "./placeholders";
 
 export interface ValidationResult {
   errors: string[];
@@ -21,7 +22,7 @@ export function extractVariables(d: AssetDraft): string[] {
     p.examples ?? "",
   ].join("\n");
   const seen: string[] = [];
-  const re = /\{\{\s*([\w.-]+)\s*\}\}/g;
+  const re = placeholderRegex();
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     if (!seen.includes(m[1])) seen.push(m[1]);
