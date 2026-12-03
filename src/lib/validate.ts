@@ -44,7 +44,7 @@ export function validateLoopDraft(
   if (!p.goal.trim()) errors.push("目标（Goal）不能为空。");
   if (!p.instructions.trim()) errors.push("指令（Instructions）不能为空。");
 
-  if (p.maxIterations !== undefined && (!Number.isFinite(p.maxIterations) || p.maxIterations < 1)) {
+  if (p.maxIterations !== undefined && (!Number.isInteger(p.maxIterations) || p.maxIterations < 1)) {
     errors.push("最大迭代次数必须是大于等于 1 的整数。");
   }
 
@@ -152,10 +152,10 @@ export function lintLoop(d: AssetDraft, existing: Asset[] = []): LintReport {
 
   if (
     p.maxIterations === undefined ||
-    !Number.isFinite(p.maxIterations) ||
+    !Number.isInteger(p.maxIterations) ||
     p.maxIterations < 1
   )
-    add("最大迭代", "warn", "未设置有效的最大迭代次数（≥1），试跑将默认 5 轮。");
+    add("最大迭代", "warn", "未设置有效的最大迭代次数（≥1 的整数），试跑将默认 5 轮。");
   else add("最大迭代", "pass", `已设置（${p.maxIterations} 轮）。`);
 
   // Variable consistency: placeholders used vs. variables declared.
