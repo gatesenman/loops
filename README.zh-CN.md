@@ -1,27 +1,39 @@
 # Loops Desktop
 
+[English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md) · [Русский](README.ru.md)
+
+[English](README.md) · **简体中文** 一个用快捷键唤出的命令栏，用来浏览、创建可复用的 AI 资产，并把它们注入你正在使用的 AI 应用（Claude Code、Cursor、Codex、Gemini CLI、OpenCode）。灵感来自 [loops.elorm.xyz](https://loops.elorm.xyz/) 的智能体循环目录，这里把它重新做成了本地优先的桌面应用，带 Raycast / Alfred 风格的快捷面板。
+
+**最新发行版:** [v0.1.0](https://github.com/gatesenman/loops/releases/tag/v0.1.0)
+
 [English](README.md) · **简体中文**
 
 一个用快捷键唤出的命令栏，用来浏览、创建可复用的 AI 资产，并把它们注入你正在使用的 AI 应用（Claude Code、Cursor、Codex、Gemini CLI、OpenCode）。灵感来自 [loops.elorm.xyz](https://loops.elorm.xyz/) 的智能体循环目录，这里把它重新做成了本地优先的桌面应用，带 Raycast / Alfred 风格的快捷面板。
 
 所有数据都保存在本地 SQLite 数据库中——无需账号、没有服务器、不做同步。AI 功能是可选的，只会调用你用自己的 API Key 配置的提供商。
 
-## 界面截图
-
 **资产库（Library）**：本地 loop 集合，支持搜索、可见性筛选、排序 / 收藏、导入导出和一键复制。
-
-![资产库](docs/screenshots/library.png)
 
 **发现（Discover）**：内置精选目录，并可把 [Fabric](https://github.com/danielmiessler/fabric) 的 pattern 导入为本地 loop。
 
-![发现](docs/screenshots/discover.png)
-
 **设置（Settings）**：强调色、默认可见性、全局快捷键、自动粘贴、AI 提供商 / 模型 / Key，以及本地数据管理。
-
-![设置](docs/screenshots/settings.png)
 
 > 截图按当前代码重新实拍：在 Linux（Xvfb）上运行 Tauri 应用（WebKitGTK），库里的 4 个 Loop 是从「探索」页导入的内置示例。应用界面只有中文，没有语言切换，所以中英文 README 用同一组截图。
 > 已知问题：在 Linux 的 WebKitGTK 下，设置页的下拉框（全局热键、AI 提供商）按系统原生样式画成白底，看不到选中值。
+
+## 界面截图
+
+![资产库](docs/screenshots/library.png)
+
+*资产库*
+
+![发现](docs/screenshots/discover.png)
+
+*发现*
+
+![设置](docs/screenshots/settings.png)
+
+*设置*
 
 ## 功能特性
 
@@ -35,28 +47,9 @@
 - **导入 / 导出**：用 JSON 在不同机器之间迁移资产库。
 - **使用统计**：收藏、最近使用列表、复制次数和最后使用时间。
 
-## 核心概念：资产（Asset）
+## 运行环境
 
-所有可复用的东西都建模为 **Asset**，用 `kind` 区分（`loop | prompt | context | command | persona | snippet | rule`）。目前只实现了 `loop`；新增类型只需加一个新的 payload 类型和对应的编辑器 / 渲染器——核心存储、类型和命令栏都不用改。
-
-**Loop** 是一个以目标为导向的迭代流程：`goal`、`instructions`、可选的 `stopCondition`、`maxIterations`，以及在注入前填写的模板 `variables`。
-
-每个资产还有 `visibility`（`private | unlisted | public`）。目前这只是本地元数据——“发布”只是一个本地标记，还没有远程市场。
-
-## 一次运行的流程
-
-1. 按下全局快捷键——命令栏出现，并先记录当前前台应用，以便范围筛选能识别真正的目标应用。
-2. 输入关键词或 `/` 触发词选择 loop。
-3. 在弹出的表单中填写 loop 的变量。
-4. 模板被渲染并复制到剪贴板，（开启自动粘贴时）粘贴到你刚才所在的应用；使用记录保存在本地。
-
-也可以在资产库中打开某个 loop，用 **AI 试运行** 在应用内迭代，满意后再注入到其他地方。
-
-## 架构与技术栈
-
-| 层 | 技术 | 职责 |
-|-------|------|----------------|
-| 后端 | Rust（Tauri v2） | SQLite 持久化（`store.rs`），快捷键 / 前台应用 / 剪贴板的系统桥接（`osbridge.rs`），包括 AI / Fabric HTTP 调用在内的 IPC 命令（`commands.rs`） |
+前台应用 / 剪贴板的系统桥接（`osbridge.rs`），包括 AI / Fabric HTTP 调用在内的 IPC 命令（`commands.rs`） |
 | 前端 | React 19 + TypeScript + Vite | 资产库窗口（浏览 / 增删改 / 发现 / 设置）和无边框命令栏（快捷键唤出的搜索 + 注入） |
 
 - **资产库窗口**：浏览本地 loop 集合、新建 / 编辑 / 删除，查看带实时渲染预览的 loop 详情。
@@ -64,52 +57,14 @@
 
 前后端之间只约定一种 `Asset` 结构，以 camelCase JSON 序列化（`src/types/asset.ts` 对应 `src-tauri/src/model.rs`）。设置、预设和使用统计保存在同一个 SQLite 数据库中；API Key 保存在本地，除了发往你所配置提供商的请求外不会离开本机。
 
-## 开发
+## 安装
 
-前置条件：Node 20+、Rust stable（需支持 edition 2024，构建报错时运行 `rustup update stable`），以及对应平台的 Tauri v2 依赖：
+1. 按下全局快捷键——命令栏出现，并先记录当前前台应用，以便范围筛选能识别真正的目标应用。
+2. 输入关键词或 `/` 触发词选择 loop。
+3. 在弹出的表单中填写 loop 的变量。
+4. 模板被渲染并复制到剪贴板，（开启自动粘贴时）粘贴到你刚才所在的应用；使用记录保存在本地。
 
-- **Windows**：MSVC 构建工具 + WebView2 运行时。
-- **macOS**：Xcode 命令行工具。
-- **Linux**：`libwebkit2gtk-4.1-dev`、`libjavascriptcoregtk-4.1-dev`、`libgtk-3-dev`、`libayatana-appindicator3-dev`、`librsvg2-dev`、`libxdo-dev`、`patchelf`、`build-essential`。
-
-```bash
-npm install
-npm run tauri dev     # 以开发模式启动桌面应用
-```
-
-常用检查：
-
-```bash
-npm run typecheck     # tsc --noEmit
-npm run build         # tsc && vite build（前端包）
-cd src-tauri && cargo check
-```
-
-为当前平台打包安装程序：
-
-```bash
-npm run tauri build
-```
-
-## 项目结构
-
-```
-src/                 React 前端
-  types/asset.ts     Asset / Loop 类型约定（与 Rust 模型对应）
-  lib/               IPC 封装、模板渲染、草稿辅助、校验、
-                     入门模板、发现目录、设置、应用目录
-  views/             LibraryApp、CommandBar
-  components/        LoopCard、LoopDetail、LoopEditor、LoopWizard、VariableForm、
-                     RunnerPanel、DiscoverCard、FabricImport、LintPanel、
-                     SettingsView、Markdown、Toast、ConfirmDialog
-src-tauri/src/       Rust 后端
-  model.rs           Asset / LoopPayload / VariableSpec / TriggerBinding / ScopeRule
-  store.rs           SQLite 持久化（rusqlite）
-  commands.rs        Tauri IPC 命令处理
-  osbridge.rs        前台应用检测、剪贴板粘贴模拟
-  lib.rs             应用初始化：托盘、全局快捷键、窗口
-docs/screenshots/    README 截图
-```
+也可以在资产库中打开某个 loop，用 **AI 试运行** 在应用内迭代，满意后再注入到其他地方。
 
 ## 配置
 
@@ -123,21 +78,23 @@ docs/screenshots/    README 截图
 | macOS | `~/Library/Application Support/xyz.loops.desktop/loops.db` |
 | Windows | `%APPDATA%\xyz.loops.desktop\loops.db` |
 
-## 范围与路线图
+## 技术栈
 
-已实现：本地 **Loop** 库的完整流程（向导、编辑器、lint、预览、收藏 / 最近使用、导入导出）、带剪贴板注入的快捷键命令栏、AI 生成器与试运行，以及发现 / Fabric 目录。
+- 资产库窗口：浏览本地 loop 集合、新建 / 编辑 / 删除，查看带实时渲染预览的 loop 详情。
+- 命令栏：无边框、透明、置顶的弹出窗口，失焦或按 Esc 时隐藏。
 
-尚未实现：
+## 相关文档
 
-- 其他资产类型（`prompt`、`context`、`command`、`persona`、`snippet`、`rule`）——模型已支持，界面尚未支持；
-- `@ # !` 触发词提供者（目前只接入了 `/`）；
-- 前台应用范围已被记录，但尚未按 loop 实际生效；
-- 公共 / 远程市场——`visibility` 目前只是本地元数据。
+- [许可证文件](LICENSE)
 
-## 参与贡献
+## 贡献
 
-欢迎提交 Issue 和 Pull Request。提交前请运行 `npm run typecheck`、`npm run build`，并在 `src-tauri/` 中运行 `cargo check`。修改 `Asset` 结构时，请保持 `src/types/asset.ts` 与 `src-tauri/src/model.rs` 同步。
+欢迎通过 Issue 和 Pull Request 参与，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。参与时请遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+
+## 安全
+
+请通过 [GitHub Security Advisories](https://github.com/gatesenman/loops/security/advisories/new) 私下报告安全漏洞，不要在公开 Issue 中报告。详见 [SECURITY.md](SECURITY.md)。
 
 ## 许可证
 
-MIT，详见 [LICENSE](LICENSE)。
+本项目使用 MIT 许可证。详见 [LICENSE](LICENSE) 文件。
