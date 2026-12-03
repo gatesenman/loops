@@ -1,7 +1,7 @@
 import type { Asset, AssetDraft, LoopPayload } from "../types/asset";
 import { renderLoop } from "./render";
 import { slugify } from "./draft";
-import { placeholderRegex } from "./placeholders";
+import { isValidVariableName, placeholderRegex } from "./placeholders";
 
 export interface ValidationResult {
   errors: string[];
@@ -54,6 +54,26 @@ function triggerProblems(d: AssetDraft, others: Asset[]): string[] {
   return out;
 }
 
+// 变量声明本身的问题：名称为空/含非法字符（{{名称}} 永远匹配不上）、重名、枚举没有选项或默认值不在选项里。
+function variableProblems(d: AssetDraft): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const v of d.variables) {
+    const name = v.name.trim();
+    if (!name) { out.push("存在未命名的变量。"); continue; }
+    if (!isValidVariableName(name)) {
+      out.push(`变量名 "${name}" 含有不支持的字符（只能用字母、数字、下划线、点、连字符），占位符 {{${name}}} 将无法匹配。`);
+    }
+    if (seen.has(name)) out.push(`变量 "${name}" 重复声明。`);
+    seen.add(name);
+    if (v.type === "enum") {
+      if (v.options.length === 0) out.push(`枚举变量 "${name}" 没有可选项。`);
+      else if (v.default && !v.options.includes(v.default)) out.push(`枚举变量 "${name}" 的默认值 "${v.default}" 不在可选项中。`);
+    }
+  }
+  return out;
+}
+
 // Validates a Loop draft for the wizard/editor. `existing` is the current loop
 // library, used to detect duplicate slugs and duplicate "/" trigger keywords.
 export function validateLoopDraft(
@@ -80,6 +100,7 @@ export function validateLoopDraft(
   }
 
   for (const msg of triggerProblems(d, others)) errors.push(msg);
+  for (const msg of variableProblems(d)) errors.push(msg);
 
   // Variables referenced in text but not declared can't be prompted for in the
   // command bar — warn so the author either declares them or removes them.
@@ -180,6 +201,9 @@ export function lintLoop(d: AssetDraft, existing: Asset[] = []): LintReport {
   else if (used.length === 0 && declared.size === 0)
     add("变量", "pass", "无变量（纯静态 Loop）。");
   else add("变量", "pass", "声明与占位符一致。");
+
+  const varProblems = variableProblems(d);
+  if (varProblems.length) add("变量声明", "fail", varProblems.join(" "));
 
   const noLabel = d.variables.filter((v) => !(v.label ?? "").trim());
   if (noLabel.length)
