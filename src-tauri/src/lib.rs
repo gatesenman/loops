@@ -1,3 +1,4 @@
+mod updatecheck;
 //! Loops Desktop — Tauri backend entry point.
 //!
 //! Wires together persistence (`store`), the IPC command surface (`commands`),
@@ -170,6 +171,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            updatecheck::check_for_update,
             commands::list_assets,
             commands::get_asset,
             commands::save_asset,
